@@ -12,9 +12,17 @@ const RUBY_PARSE =
   'puts JSON.dump(YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8")))';
 
 function parseYamlFile(path: string) {
-  return spawnSync('ruby', ['-ryaml', '-rjson', '-e', RUBY_PARSE, path], {
-    encoding: 'utf8',
-  });
+  const result = spawnSync(
+    'ruby',
+    ['-ryaml', '-rjson', '-e', RUBY_PARSE, path],
+    { encoding: 'utf8' }
+  );
+  if (result.error) {
+    throw new Error(
+      `ruby is required to parse workflow files: ${result.error.message}`
+    );
+  }
+  return result;
 }
 
 function parseWorkflow(file: string) {

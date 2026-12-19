@@ -6,9 +6,9 @@ Feature: status-checks workflow loads as valid YAML
 
   @e2e @smoke @positive
   Scenario: [85.1] status-checks.yml parses as YAML
-    When I run `ruby -ryaml -e "YAML.safe_load(File.read('.github/workflows/status-checks.yml'))"`
+    When I run `ruby -ryaml -rjson -e 'puts JSON.dump(YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8")))' .github/workflows/status-checks.yml`
     Then the command exits with status 0
-    And the parsed job "mark-as-failing" step "Add failing label" has a "with.script" string containing "Some required status checks are failing."
+    And the JSON output for job "mark-as-failing" step "Add failing label" has a "with.script" string containing "Some required status checks are failing."
 
   @e2e @critical @positive
   Scenario: [85.2] Every workflow file under .github/workflows parses
@@ -25,12 +25,11 @@ Feature: status-checks workflow loads as valid YAML
 
   @e2e @critical @negative
   Scenario: [85.4] Merging the fix does not publish a new npm version
-    Given Matt's approved 2026-11-19 exception permits "ci:" for issue 85 under "CONTRIBUTING-commits"
-    And the commits on the fix branch that are not on a freshly fetched "origin/dev", and the PR title
+    Given the commits on the fix branch that are not on a freshly fetched "origin/dev", and the PR title
     When I read each commit header with "git log --format=%s", each full message with "git log --format=%B", the PR title and the PR body
     Then each commit header and the PR title match "^ci(\([^)]+\))?: " with no "!" before the colon
-    And no commit message and not the PR body contains "BREAKING CHANGE", "BREAKING CHANGES" or "BREAKING-CHANGE"
-    And "package.json", "package-lock.json" and every file under "src/" are unchanged against "origin/dev"
+    And no commit message and not the PR body contains "breaking change" or "breaking-change" in any letter case
+    And "git diff --name-only origin/dev...HEAD" lists only ".github/workflows/status-checks.yml", "features/85.feature" and "tests/unit/ci/status-checks-workflow.test.ts"
 
   @e2e @regression @negative
   Scenario: [85.5] The parse check reports a script line at column 1
