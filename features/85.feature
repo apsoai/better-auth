@@ -25,8 +25,16 @@ Feature: status-checks workflow loads as valid YAML
 
   @e2e @critical @negative
   Scenario: [85.4] Merging the fix does not publish a new npm version
-    Given the commits on the fix branch that are not on a freshly fetched "origin/dev", and the PR title
-    When I read each full commit message and the PR title
+    Given Matt's approved 2026-11-19 exception permits "ci:" for issue 85 under "CONTRIBUTING-commits"
+    And the commits on the fix branch that are not on a freshly fetched "origin/dev", and the PR title
+    When I read each commit header with "git log --format=%s", each full message with "git log --format=%B", the PR title and the PR body
     Then each commit header and the PR title match "^ci(\([^)]+\))?: " with no "!" before the colon
-    And no commit message contains "BREAKING CHANGE" or "BREAKING-CHANGE"
+    And no commit message and not the PR body contains "BREAKING CHANGE", "BREAKING CHANGES" or "BREAKING-CHANGE"
     And "package.json", "package-lock.json" and every file under "src/" are unchanged against "origin/dev"
+
+  @e2e @regression @negative
+  Scenario: [85.5] The parse check reports a script line at column 1
+    Given a temp file in os.tmpdir() with the lines "steps:", "  - with:", "      script: |", "        const a = `x", "plain text with no colon`"
+    When I parse that file with the same Ruby YAML.safe_load helper as [85.1]
+    Then the helper reports a Psych::SyntaxError
+    And the test deletes the temp file in a finally block

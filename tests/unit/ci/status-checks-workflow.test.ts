@@ -1,20 +1,24 @@
 import { spawnSync } from 'child_process';
-import { readdirSync } from 'fs';
+import { readdirSync, unlinkSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 
 // Parses workflows with Ruby's Psych, the same parser Dependabot's updater uses,
 // so this adds no YAML dependency to the package.
 const WORKFLOWS = join(__dirname, '../../../.github/workflows');
-const RUBY_PARSE = 'puts JSON.dump(YAML.safe_load(File.read(ARGV[0])))';
+// The encoding argument keeps the parse working under LANG=C, because the
+// workflow files contain emoji.
+const RUBY_PARSE =
+  'puts JSON.dump(YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8")))';
+
+function parseYamlFile(path: string) {
+  return spawnSync('ruby', ['-ryaml', '-rjson', '-e', RUBY_PARSE, path], {
+    encoding: 'utf8',
+  });
+}
 
 function parseWorkflow(file: string) {
-  return spawnSync(
-    'ruby',
-    ['-ryaml', '-rjson', '-e', RUBY_PARSE, join(WORKFLOWS, file)],
-    {
-      encoding: 'utf8',
-    }
-  );
+  return parseYamlFile(join(WORKFLOWS, file));
 }
 
 function failingLabelScript(): string {
@@ -81,5 +85,31 @@ describe('status-checks workflow (issue #85)', () => {
         '**Failed Workflow:** [View Details](https://github.com/apsoai/better-auth/actions/runs/123)\n\n' +
         'This PR will automatically be updated when the issues are resolved.'
     );
+  });
+
+  it('[85.5] the parse check reports a script line at column 1', () => {
+    const path = join(
+      tmpdir(),
+      `status-checks-85-5-${process.pid}-${Date.now()}.yml`
+    );
+    try {
+      writeFileSync(
+        path,
+        [
+          'steps:',
+          '  - with:',
+          '      script: |',
+          '        const a = `x',
+          'plain text with no colon`',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+      const result = parseYamlFile(path);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('Psych::SyntaxError');
+    } finally {
+      unlinkSync(path);
+    }
   });
 });
