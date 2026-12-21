@@ -7,7 +7,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue.svg)](https://www.typescriptlang.org/)
 [![npm downloads](https://img.shields.io/npm/dm/@apso/better-auth-adapter.svg)](https://www.npmjs.com/package/@apso/better-auth-adapter)
 
-A production-ready database adapter for [Better Auth](https://better-auth.com) that seamlessly interfaces with Apso-generated CRUD REST endpoints. This adapter enables Better Auth to work with any REST API following Apso/nestjsx/crud conventions, providing enterprise-grade authentication for modern applications.
+A database adapter for [Better Auth](https://better-auth.com) that uses Apso CRUD REST endpoints. The server must accept PostgREST queries.
 
 ## Key Features
 
@@ -576,7 +576,7 @@ See [CHANGELOG.md](./CHANGELOG.md) for a detailed history of changes.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+This project uses the Apache-2.0 license. See [LICENSE](./LICENSE) for details.
 
 ## Support
 

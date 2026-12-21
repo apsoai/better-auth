@@ -120,7 +120,7 @@ describe('issue 130: PostgREST list queries only', () => {
     );
   });
 
-  test('a queryDialect key set to undefined is rejected after the same config was accepted', () => {
+  test('[130.4] rejects queryDialect undefined after the same config was accepted', () => {
     // JSON.stringify drops a key whose value is undefined, so the validation
     // cache holds the earlier success under the same key.
     adapter();
@@ -177,6 +177,20 @@ describe('issue 130: PostgREST list queries only', () => {
     });
     expect(session).toBeNull();
   });
+
+  test.each(['array', 'page'])(
+    '[130.6] rejects a session without token in a %s response',
+    async shape => {
+      const { token: _token, ...row } = sessionRow(STORED_TOKEN);
+      const rows = [{ ...row, sessionToken: STORED_TOKEN }];
+      mockFetch(shape === 'array' ? rows : { data: rows });
+      const session = await adapter().findOne({
+        model: 'session',
+        where: [{ field: 'token', value: STORED_TOKEN }],
+      });
+      expect(session).toBeNull();
+    }
+  );
 
   test('[130.9] returns the session whose token matches the requested token', async () => {
     mockFetch([sessionRow(STORED_TOKEN)]);

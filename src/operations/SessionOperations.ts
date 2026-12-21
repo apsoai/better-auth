@@ -257,14 +257,10 @@ export class SessionOperations {
         response
       ) as ApsoSession[];
 
-      // Return only a row whose token is the requested token (case-sensitive).
-      // A server that ignores the filter returns other rows, and the first of
-      // them can be the session of a different user.
+      // Require an exact token match before the mapper reads the row.
       const matchingSession =
         normalizedResults.find(
-          row =>
-            ((row as { token?: unknown })?.token ?? row?.sessionToken) ===
-            sessionToken
+          row => (row as { token?: unknown })?.token === sessionToken
         ) ?? null;
 
       if (!matchingSession) {
