@@ -431,7 +431,6 @@ export class VerificationTokenOperations {
           { field: 'identifier', op: 'eq', value: normalizedIdentifier },
         ],
         limit: options.limit || 100,
-        rawSeparators: true,
       });
 
       // Execute request

@@ -35,7 +35,7 @@ describe('AccountOperations - server-side filtering', () => {
     });
 
     expect(calledUrl()).toBe(
-      'https://api.test/accounts?filter=providerId||$eq||github&limit=100&page=1'
+      'https://api.test/accounts?providerId=eq.github&limit=100'
     );
     expect(result).toEqual([account]);
   });
@@ -81,16 +81,14 @@ describe('AccountOperations - server-side filtering', () => {
     });
 
     expect(get).toHaveBeenCalledTimes(2);
-    expect(decodeURIComponent(get.mock.calls[1][0])).toContain('page=2');
+    expect(decodeURIComponent(get.mock.calls[1][0])).toContain('offset=100');
     expect(result).toEqual([account]);
   });
 
   it('findAccountByUserId filters by userId', async () => {
     const found = await ops.findAccountByUserId('7');
 
-    expect(calledUrl()).toBe(
-      'https://api.test/accounts?filter=userId||$eq||7&limit=1'
-    );
+    expect(calledUrl()).toBe('https://api.test/accounts?userId=eq.7&limit=1');
     expect(found).toEqual(account);
   });
 

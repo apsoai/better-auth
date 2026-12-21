@@ -23,6 +23,8 @@ const GITHUB_ID = '9919';
 const BASE = 'https://api.staging.example.invalid';
 
 describe('buildAuthHeaders', () => {
+  const DIALECT = { 'X-Crud-Dialect': 'postgrest' };
+
   test.each([
     [undefined, { Authorization: `Bearer ${KEY}` }],
     ['Authorization', { Authorization: `Bearer ${KEY}` }],
@@ -32,11 +34,11 @@ describe('buildAuthHeaders', () => {
   ])('authHeader %p', (authHeader, expected) => {
     expect(
       buildAuthHeaders({ apiKey: KEY, ...(authHeader && { authHeader }) })
-    ).toEqual(expected);
+    ).toEqual({ ...DIALECT, ...expected });
   });
 
-  test('no key, no credential header', () => {
-    expect(buildAuthHeaders({ authHeader: 'x-api-key' })).toEqual({});
+  test('no key: the dialect header only, no credential header', () => {
+    expect(buildAuthHeaders({ authHeader: 'x-api-key' })).toEqual(DIALECT);
   });
 });
 

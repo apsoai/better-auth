@@ -268,7 +268,7 @@ describe('incrementOne', () => {
     expect(row).toMatchObject({ id: REFRESH, clientId: CLIENT_ID });
     // The condition travels with the update, so the service decides.
     expect(api.writesTo('oauthrefreshtokens')).toEqual([
-      `PATCH /oauthrefreshtokens/${REFRESH}?filter=${encodeURIComponent('revoked||$isnull')}`,
+      `PATCH /oauthrefreshtokens/${REFRESH}?revoked=is.null`,
     ]);
     expect(api.tables.oauthrefreshtokens![0]!.revoked).toBe(at.toISOString());
   });
@@ -297,7 +297,7 @@ describe('incrementOne', () => {
     );
   });
 
-  test('client key rotation under queryDialect postgrest sends the stored keys as the condition', async () => {
+  test('client key rotation sends the stored keys as the condition', async () => {
     const sent: Array<{ method: string; url: string }> = [];
     const client = {
       id: '3da27c18-40f3-4fb1-b2ee-9d0e1f2a3b78',
@@ -306,7 +306,6 @@ describe('incrementOne', () => {
     };
     const adapter = ApsoAdapterFactory.createAdapter({
       baseUrl: BASE,
-      queryDialect: 'postgrest',
     }) as any;
     adapter.httpClient.request = jest.fn(async (config: any) => {
       sent.push({ method: config.method, url: config.url });
@@ -357,9 +356,7 @@ describe('incrementOne', () => {
       lastRequest: 1794582070000,
     });
     // The counter is written only where it still holds the value read.
-    expect(decodeURIComponent(api.writes[0]!.url)).toContain(
-      'filter=count||$eq||2'
-    );
+    expect(decodeURIComponent(api.writes[0]!.url)).toContain('count=eq.2');
   });
 
   test('two processes that add to one counter at the same time: both additions count', async () => {
