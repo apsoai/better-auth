@@ -216,3 +216,38 @@ describe('issue 130: PostgREST list queries only', () => {
     expect(session).toMatchObject({ token: STORED_TOKEN });
   });
 });
+
+/** A verification row that has not expired, stored with `identifier`. */
+const verificationRow = (identifier: string) => ({
+  id: 977,
+  identifier,
+  value: 'user-21',
+  expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+  createdAt: new Date(Date.now() - 60_000).toISOString(),
+  updatedAt: new Date(Date.now() - 60_000).toISOString(),
+});
+
+describe('issue 130 review: verification lookup by token', () => {
+  test('returns no verification when the row identifier differs from the token', async () => {
+    mockFetch([verificationRow(OTHER_TOKEN)]);
+    const verification = await adapter().findOne({
+      model: 'verification',
+      where: [{ field: 'token', value: STORED_TOKEN }],
+    });
+    expect(sent.map(r => r.url)).toEqual([
+      `${BASE}/verifications?identifier=eq.${STORED_TOKEN}&limit=1`,
+    ]);
+    expect(verification).toBeNull();
+  });
+
+  test('returns the verification whose identifier matches the token', async () => {
+    mockFetch({
+      data: [verificationRow(OTHER_TOKEN), verificationRow(STORED_TOKEN)],
+    });
+    const verification = await adapter().findOne({
+      model: 'verification',
+      where: [{ field: 'token', value: STORED_TOKEN }],
+    });
+    expect(verification).toMatchObject({ identifier: STORED_TOKEN });
+  });
+});
