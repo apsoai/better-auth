@@ -14,7 +14,7 @@
 
 import { HttpClient } from '../client/HttpClient';
 import { buildAuthHeaders } from '../utils/authHeaders';
-import { listUrl, type QueryDialect } from '../query/listUrl';
+import { listUrl } from '../query/listUrl';
 import { EntityMapper } from '../response/EntityMapper';
 import { ResponseNormalizer } from '../response/ResponseNormalizer';
 import {
@@ -57,8 +57,6 @@ export interface AccountOperationsConfig {
   apiKey?: string;
   /** Header name for the adapter key (defaults to Authorization). */
   authHeader?: string;
-  /** Query syntax of list requests (defaults to nestjsx). */
-  queryDialect?: QueryDialect;
   logger?: Logger;
 }
 
@@ -192,7 +190,7 @@ export class AccountOperations {
 
       // Filter server-side; the in-memory match below stays as a safety net.
       const url = listUrl(this.config, this.apiPath, {
-        filters: [{ field: 'userId', op: '$eq', value: userId }],
+        filters: [{ field: 'userId', op: 'eq', value: userId }],
         limit: 1,
       });
 
@@ -273,7 +271,7 @@ export class AccountOperations {
         )
         .map(([field, value]) => ({
           field,
-          op: '$eq' as const,
+          op: 'eq' as const,
           value: String(value),
         }));
 

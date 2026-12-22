@@ -285,7 +285,8 @@ export function isLiteralString(value: unknown): value is string {
 }
 
 /**
- * `filter=` values that narrow the candidate rows on the server. Only a
+ * `field||$op||value` conditions that narrow the candidate rows on the
+ * server. candidatesUrl turns them into PostgREST parameters. Only a
  * superset of the true matches may come back, so this sends a condition only
  * when the API is known to compare it reliably, and nothing at all when any
  * condition is joined with OR. matchesWhere still decides every row.

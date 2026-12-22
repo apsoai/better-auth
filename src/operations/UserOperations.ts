@@ -327,7 +327,7 @@ export class UserOperations {
       // Case-insensitive server-side match ($eqL); the in-memory check below
       // stays as a safety net.
       const url = listUrl(this.config, this.apiPath, {
-        filters: [{ field: 'email', op: '$eqL', value: normalizedEmail }],
+        filters: [{ field: 'email', op: 'ilike', value: normalizedEmail }],
         limit: 1,
       });
 

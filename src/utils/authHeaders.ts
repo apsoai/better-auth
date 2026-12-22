@@ -10,15 +10,12 @@
 export function buildAuthHeaders(config: {
   apiKey?: string;
   authHeader?: string;
-  queryDialect?: 'nestjsx' | 'postgrest';
 }): Record<string, string> {
-  // A service that still accepts both query syntaxes picks one per request
-  // from the query string, and a list with no filter gives it nothing to go
-  // on. Naming the dialect also makes it answer with a bare array.
-  const headers: Record<string, string> =
-    config.queryDialect === 'postgrest'
-      ? { 'X-Crud-Dialect': 'postgrest' }
-      : {};
+  // The adapter sends the PostgREST query syntax only. A service that still
+  // accepts both syntaxes picks one per request from the query string, and a
+  // list with no filter gives it nothing to go on. Naming the dialect also
+  // makes it answer with a bare array.
+  const headers: Record<string, string> = { 'X-Crud-Dialect': 'postgrest' };
   if (!config.apiKey) return headers;
   const name = config.authHeader || 'Authorization';
   headers[name] =
