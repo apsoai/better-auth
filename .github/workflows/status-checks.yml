@@ -155,10 +155,10 @@ jobs:
               repo,
               issue_number: number,
               body: `❌ **Checks Failed**
-              
-Some required status checks are failing. Please review the failed checks and fix any issues before this PR can be merged.
 
-**Failed Workflow:** [View Details](${context.payload.repository.html_url}/actions/runs/${context.runId})
+            Some required status checks are failing. Please review the failed checks and fix any issues before this PR can be merged.
 
-This PR will automatically be updated when the issues are resolved.`
+            **Failed Workflow:** [View Details](${context.payload.repository.html_url}/actions/runs/${context.runId})
+
+            This PR will automatically be updated when the issues are resolved.`
             });
