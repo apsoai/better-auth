@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.0.0](https://github.com/apsoai/better-auth/compare/v2.2.1...v3.0.0) (2026-12-24)
+
+### ⚠ BREAKING CHANGES
+
+* remove queryDialect. The adapter sends PostgREST queries only.
+
+### Features
+
+* release the PostgREST-only Better Auth adapter ([#132](https://github.com/apsoai/better-auth/issues/132)) ([e3ad84a](https://github.com/apsoai/better-auth/commit/e3ad84adc6b72cbfbeeeda11bb682f970e794e93))
+
 ## [2.2.1](https://github.com/apsoai/better-auth/compare/v2.2.0...v2.2.1) (2026-11-16)
 
 ## [2.2.0](https://github.com/apsoai/better-auth/compare/v2.1.0...v2.2.0) (2026-11-16)
