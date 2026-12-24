@@ -1,25 +1,19 @@
 /**
- * The URL of every filtered list request, checked at the fetch boundary for
- * both query dialects.
+ * The URL of every filtered list request, checked at the fetch boundary.
  *
- * The adapter has two kinds of target. The Apso platform server reads the
- * nestjsx syntax and must see exactly what it saw before the `queryDialect`
- * option existed: the default URLs below are the ones the adapter sent
- * before, byte for byte. A generated service that accepts the PostgREST
- * syntax only answers 400 to those, so `queryDialect: 'postgrest'` sends the
- * second form.
+ * The adapter sends the PostgREST query syntax only, with the
+ * `X-Crud-Dialect: postgrest` header. A service that accepts the PostgREST
+ * syntax only answers 400 to a nestjsx parameter, and the Apso platform
+ * server reads both syntaxes.
  *
  * findMany and count read their rows through the bulk matcher
  * (BulkOperations.findMatching) since 2.0.23: pages of 100 in id order,
  * narrowed on the server only by values the service compares reliably.
  *
- * Fixtures are shaped like production values: a 21-digit Google account id,
- * an email with a plus sign and mixed case, identifiers holding commas,
- * parentheses, dots and characters that need URL encoding.
+ * The lookups and their URLs are in listCases.ts.
  */
 
 import { ApsoAdapterFactory } from '../../src/adapter/ApsoAdapterFactory';
-import { ConfigValidator } from '../../src/utils/ConfigValidator';
 import {
   candidatesUrl,
   guardQuery,
@@ -27,201 +21,31 @@ import {
   scanUrl,
 } from '../../src/query/listUrl';
 import { normalizeWhere } from '../../src/query/whereMatcher';
-
-const KEY = 'q7Lk0V+3mXw9Zr/1TtYcB2nE8uHsJ4aGfP6dQxWvS5o=';
-const BASE = 'https://api.staging.example.invalid';
-const GOOGLE_SUB = '100133098180415113425'; // 21 digits
-const SESSION_TOKEN = 'Zp3kQ9vXw2Lr7TnB5mYc8HsJ4aGfP6dQ';
-const DIGIT_TOKEN = '00123456789012345678'; // valid token, all digits
-const OAUTH_STATE = 'reset-password:a(1),b.2 &=?#+/%';
-const PHONE = '+15551234567';
-
-type Adapter = any;
-interface Case {
-  name: string;
-  run: (adapter: Adapter) => Promise<unknown>;
-  nestjsx: string;
-  postgrest: string;
-}
-
-const CASES: Case[] = [
-  {
-    name: 'user by email with a plus sign and mixed case',
-    run: a =>
-      a.findOne({
-        model: 'user',
-        where: [{ field: 'email', value: 'Maria.Lopez+Billing@Example.COM' }],
-      }),
-    nestjsx: `${BASE}/users?filter=email%7C%7C%24eqL%7C%7Cmaria.lopez%2Bbilling%40example.com&limit=1`,
-    postgrest: `${BASE}/users?email=ilike.maria.lopez%2Bbilling%40example.com&limit=1`,
-  },
-  {
-    name: 'user by email with an underscore, a wildcard in ilike',
-    run: a =>
-      a.findOne({
-        model: 'user',
-        where: [{ field: 'email', value: 'dev_ops@example.com' }],
-      }),
-    nestjsx: `${BASE}/users?filter=email%7C%7C%24eqL%7C%7Cdev_ops%40example.com&limit=1`,
-    postgrest: `${BASE}/users?email=ilike.dev%5C_ops%40example.com&limit=1`,
-  },
-  {
-    name: 'Google account by a 21-digit account id (matched in memory)',
-    run: a =>
-      a.findOne({
-        model: 'account',
-        where: [
-          { field: 'accountId', value: GOOGLE_SUB },
-          { field: 'providerId', value: 'google' },
-        ],
-      }),
-    nestjsx: `${BASE}/accounts?filter=providerId%7C%7C%24eq%7C%7Cgoogle&limit=100&page=1`,
-    postgrest: `${BASE}/accounts?providerId=eq.google&limit=100`,
-  },
-  {
-    name: 'accounts of a user',
-    run: a =>
-      a.findMany({
-        model: 'account',
-        where: [{ field: 'userId', value: '21' }],
-      }),
-    nestjsx: `${BASE}/accounts?filter=userId%7C%7C%24eq%7C%7C21&limit=100&page=1&sort=id,ASC`,
-    postgrest: `${BASE}/accounts?userId=eq.21&limit=100&order=id.asc`,
-  },
-  {
-    name: 'accounts of a user for one provider',
-    run: a =>
-      a.findMany({
-        model: 'account',
-        where: [
-          { field: 'userId', value: '21' },
-          { field: 'providerId', value: 'credential' },
-        ],
-      }),
-    nestjsx: `${BASE}/accounts?filter=userId%7C%7C%24eq%7C%7C21&filter=providerId%7C%7C%24eq%7C%7Ccredential&limit=100&page=1&sort=id,ASC`,
-    postgrest: `${BASE}/accounts?userId=eq.21&providerId=eq.credential&limit=100&order=id.asc`,
-  },
-  {
-    name: 'one account by user id',
-    run: a =>
-      a.findOne({
-        model: 'account',
-        where: [{ field: 'userId', value: '21' }],
-      }),
-    nestjsx: `${BASE}/accounts?filter=userId%7C%7C%24eq%7C%7C21&limit=100&page=1&sort=id,ASC`,
-    postgrest: `${BASE}/accounts?userId=eq.21&limit=100&order=id.asc`,
-  },
-  {
-    name: 'session by token',
-    run: a =>
-      a.findOne({
-        model: 'session',
-        where: [{ field: 'token', value: SESSION_TOKEN }],
-      }),
-    nestjsx: `${BASE}/sessions?filter=token%7C%7Ceq%7C%7C${SESSION_TOKEN}&limit=1`,
-    postgrest: `${BASE}/sessions?token=eq.${SESSION_TOKEN}&limit=1`,
-  },
-  {
-    name: 'session by a token made of digits, which must stay a string',
-    run: a =>
-      a.findOne({
-        model: 'session',
-        where: [{ field: 'token', value: DIGIT_TOKEN }],
-      }),
-    nestjsx: `${BASE}/sessions?filter=token%7C%7Ceq%7C%7C${DIGIT_TOKEN}&limit=1`,
-    postgrest: `${BASE}/sessions?and=(token.eq.%22${DIGIT_TOKEN}%22)&limit=1`,
-  },
-  {
-    // A value with a comma is not sent as a filter: rows are matched in memory.
-    name: 'verifications by an identifier with commas, parentheses, dots and reserved URL characters',
-    run: a =>
-      a.findMany({
-        model: 'verification',
-        where: [{ field: 'identifier', value: OAUTH_STATE }],
-      }),
-    nestjsx: `${BASE}/verifications?limit=100&page=1&sort=id,ASC`,
-    postgrest: `${BASE}/verifications?limit=100&order=id.asc`,
-  },
-  {
-    // The service would read this value back as a number, so it is not sent.
-    name: 'verifications by a phone number, which must keep its plus sign',
-    run: a =>
-      a.findMany({
-        model: 'verification',
-        where: [{ field: 'identifier', value: PHONE }],
-        limit: 1,
-      }),
-    nestjsx: `${BASE}/verifications?limit=100&page=1&sort=id,ASC`,
-    postgrest: `${BASE}/verifications?limit=100&order=id.asc`,
-  },
-  {
-    name: 'one verification by an email identifier with mixed case',
-    run: a =>
-      a.findOne({
-        model: 'verification',
-        where: [
-          { field: 'identifier', value: 'Maria.Lopez+Billing@Example.COM' },
-        ],
-      }),
-    // This call site has always left the || separators unencoded.
-    nestjsx: `${BASE}/verifications?filter=identifier||eq||maria.lopez%2Bbilling%40example.com&limit=1`,
-    postgrest: `${BASE}/verifications?identifier=eq.maria.lopez%2Bbilling%40example.com&limit=1`,
-  },
-  {
-    name: 'one verification by token',
-    run: a =>
-      a.findOne({
-        model: 'verification',
-        where: [{ field: 'token', value: 'aB3_x-9.Zq7' }],
-      }),
-    nestjsx: `${BASE}/verifications?filter=identifier%7C%7Ceq%7C%7CaB3_x-9.Zq7&limit=1`,
-    postgrest: `${BASE}/verifications?identifier=eq.aB3_x-9.Zq7&limit=1`,
-  },
-  {
-    name: 'user by id (rows filtered in memory)',
-    run: a =>
-      a.findOne({ model: 'user', where: [{ field: 'id', value: '21' }] }),
-    nestjsx: `${BASE}/users`,
-    postgrest: `${BASE}/users?id=eq.21&limit=100`,
-  },
-  {
-    name: 'sessions of a user',
-    run: a =>
-      a.findMany({
-        model: 'session',
-        where: [{ field: 'userId', value: '21' }],
-      }),
-    nestjsx: `${BASE}/sessions?filter=userId%7C%7C%24eq%7C%7C21&limit=100&page=1&sort=id,ASC`,
-    postgrest: `${BASE}/sessions?userId=eq.21&limit=100&order=id.asc`,
-  },
-];
+import {
+  type Adapter,
+  BASE,
+  CASES,
+  DIGIT_TOKEN,
+  GOOGLE_SUB,
+  KEY,
+  SESSION_TOKEN,
+} from './listCases';
 
 describe('list request URLs', () => {
   const realFetch = global.fetch;
   let sent: Array<{ url: string; headers: Record<string, string> }>;
 
-  function mockFetch(postgrest: boolean, total = 0) {
+  function mockFetch() {
     sent = [];
     global.fetch = jest.fn(async (url: any, init: any = {}) => {
       const headers: Record<string, string> = {};
       new Headers(init.headers).forEach((v, k) => (headers[k] = v));
       sent.push({ url: String(url), headers });
       // No rows: each lookup ends after its first request.
-      return postgrest
-        ? new Response('[]', {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          })
-        : new Response(
-            JSON.stringify({
-              data: [],
-              count: 0,
-              total,
-              page: 1,
-              pageCount: 0,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
+      return new Response('[]', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }) as any;
   }
   afterEach(() => {
@@ -236,30 +60,15 @@ describe('list request URLs', () => {
     });
 
   describe.each([
-    ['no queryDialect', {}],
-    ["queryDialect: 'nestjsx'", { queryDialect: 'nestjsx' }],
-  ])(
-    '%s: the nestjsx URLs the platform server has always received',
-    (_, options) => {
-      test.each(CASES)('$name', async ({ run, nestjsx }) => {
-        mockFetch(false);
-        await run(adapter(options));
-        expect(sent.map(r => r.url)).toEqual([nestjsx]);
-        expect(sent[0]!.headers).not.toHaveProperty('x-crud-dialect');
-        expect(sent[0]!.headers['authorization']).toBe(`Bearer ${KEY}`);
-      });
-    }
-  );
-
-  describe("queryDialect: 'postgrest'", () => {
-    test.each(CASES)('$name', async ({ run, postgrest }) => {
-      mockFetch(true);
-      await run(
-        adapter({ queryDialect: 'postgrest', authHeader: 'x-api-key' })
-      );
-      expect(sent.map(r => r.url)).toEqual([postgrest]);
+    ['default authHeader', {}, 'authorization', `Bearer ${KEY}`],
+    ["authHeader 'x-api-key'", { authHeader: 'x-api-key' }, 'x-api-key', KEY],
+  ])('%s', (_, options, header, credential) => {
+    test.each(CASES)('$name', async ({ run, url }) => {
+      mockFetch();
+      await run(adapter(options));
+      expect(sent.map(r => r.url)).toEqual([url]);
       expect(sent[0]!.headers['x-crud-dialect']).toBe('postgrest');
-      expect(sent[0]!.headers['x-api-key']).toBe(KEY);
+      expect(sent[0]!.headers[header]).toBe(credential);
       // No request may carry a nestjsx parameter.
       const params = [...new URL(sent[0]!.url).searchParams.keys()];
       expect(params).not.toEqual(
@@ -268,7 +77,9 @@ describe('list request URLs', () => {
         ])
       );
     });
+  });
 
+  describe('paging, response shape and in-memory matching', () => {
     test('accounts page with offset', async () => {
       // 100 rows per page until a short page: the second request skips 100.
       sent = [];
@@ -286,7 +97,7 @@ describe('list request URLs', () => {
           headers: { 'Content-Type': 'application/json' },
         });
       }) as any;
-      const rows = await adapter({ queryDialect: 'postgrest' }).findMany({
+      const rows = await adapter().findMany({
         model: 'account',
         where: [{ field: 'providerId', value: 'github' }],
       });
@@ -312,7 +123,7 @@ describe('list request URLs', () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           )
       ) as any;
-      const session = await adapter({ queryDialect: 'postgrest' }).findOne({
+      const session = await adapter().findOne({
         model: 'session',
         where: [{ field: 'token', value: SESSION_TOKEN }],
       });
@@ -331,7 +142,7 @@ describe('list request URLs', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }) as any;
-      const total = await adapter({ queryDialect: 'postgrest' }).count({
+      const total = await adapter().count({
         model: 'user',
         where: [{ field: 'emailVerified', value: true }],
       });
@@ -364,7 +175,7 @@ describe('list request URLs', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }) as any;
-      const live = await adapter({ queryDialect: 'postgrest' }).findMany({
+      const live = await adapter().findMany({
         model: 'session',
         where: [
           { field: 'userId', value: '21' },
@@ -377,18 +188,9 @@ describe('list request URLs', () => {
       expect(live.map((s: any) => s.token)).toEqual([SESSION_TOKEN]);
     });
   });
-
-  test('count in the default dialect sends the request 2.0.23 sends', async () => {
-    mockFetch(false, 42);
-    await adapter().count({ model: 'user' });
-    expect(sent.map(r => r.url)).toEqual([
-      `${BASE}/users?limit=100&page=1&sort=id,ASC`,
-    ]);
-    expect(sent[0]!.headers).not.toHaveProperty('prefer');
-  });
 });
 
-describe("multi-row operations under queryDialect: 'postgrest'", () => {
+describe('multi-row operations', () => {
   type Row = Record<string, any>;
 
   /**
@@ -449,7 +251,6 @@ describe("multi-row operations under queryDialect: 'postgrest'", () => {
     const adapter: Adapter = ApsoAdapterFactory.createAdapter({
       baseUrl: BASE,
       apiKey: KEY,
-      queryDialect: 'postgrest',
     });
     const requests = mountPostgrestService(adapter, rows);
     const all: string[] = [];
@@ -528,8 +329,7 @@ describe("multi-row operations under queryDialect: 'postgrest'", () => {
 });
 
 describe('listUrl', () => {
-  const nestjsx = { baseUrl: BASE };
-  const postgrest = { baseUrl: BASE, queryDialect: 'postgrest' as const };
+  const config = { baseUrl: BASE };
 
   test.each([
     // value, sent as
@@ -544,21 +344,21 @@ describe('listUrl', () => {
     ['null', 'and=(providerId.eq.%22null%22)'],
     ['TRUE', 'and=(providerId.eq.%22TRUE%22)'],
     [' padded ', 'and=(providerId.eq.%22%20padded%20%22)'],
-  ])('postgrest equality on %p', (value, expected) => {
+  ])('equality on %p', (value, expected) => {
     expect(
-      listUrl(postgrest, 'accounts', {
-        filters: [{ field: 'providerId', op: '$eq', value }],
+      listUrl(config, 'accounts', {
+        filters: [{ field: 'providerId', op: 'eq', value }],
       })
     ).toBe(`${BASE}/accounts?${expected}`);
   });
 
-  test('postgrest: two values that need quoting share one group', () => {
+  test('two values that need quoting share one group', () => {
     expect(
-      listUrl(postgrest, 'accounts', {
+      listUrl(config, 'accounts', {
         filters: [
-          { field: 'accountId', op: '$eq', value: GOOGLE_SUB },
-          { field: 'providerId', op: '$eq', value: 'google' },
-          { field: 'scope', op: '$eq', value: '007' },
+          { field: 'accountId', op: 'eq', value: GOOGLE_SUB },
+          { field: 'providerId', op: 'eq', value: 'google' },
+          { field: 'scope', op: 'eq', value: '007' },
         ],
         limit: 1,
       })
@@ -567,52 +367,36 @@ describe('listUrl', () => {
     );
   });
 
-  test('postgrest: ilike escapes its wildcards', () => {
+  test('ilike escapes its wildcards', () => {
     expect(
-      listUrl(postgrest, 'users', {
+      listUrl(config, 'users', {
         filters: [
-          { field: 'email', op: '$eqL', value: '50%_off\\x@example.com' },
+          { field: 'email', op: 'ilike', value: '50%_off\\x@example.com' },
         ],
       })
     ).toBe(`${BASE}/users?email=ilike.50%5C%25%5C_off%5C%5Cx%40example.com`);
   });
 
-  test("nestjsx: operator spelling and encoding are the call site's own", () => {
-    const value = 'a b+c@x.io';
+  test('a page after the first is an offset; the first page sends none', () => {
     expect(
-      listUrl(nestjsx, 'verifications', {
-        filters: [{ field: 'identifier', op: 'eq', value }],
-        limit: 1,
-      })
-    ).toBe(
-      `${BASE}/verifications?filter=${encodeURIComponent(`identifier||eq||${value}`)}&limit=1`
-    );
+      listUrl(config, 'accounts', { filters: [], limit: 100, page: 3 })
+    ).toBe(`${BASE}/accounts?limit=100&offset=200`);
     expect(
-      listUrl(nestjsx, 'verifications', {
-        filters: [{ field: 'identifier', op: 'eq', value }],
-        limit: 100,
-        rawSeparators: true,
-      })
-    ).toBe(
-      `${BASE}/verifications?filter=identifier||eq||${encodeURIComponent(value)}&limit=100`
-    );
-    expect(
-      listUrl(nestjsx, 'accounts', { filters: [], limit: 100, page: 3 })
-    ).toBe(`${BASE}/accounts?limit=100&page=3`);
+      listUrl(config, 'accounts', { filters: [], limit: 100, page: 1 })
+    ).toBe(`${BASE}/accounts?limit=100`);
   });
 
-  test('scanUrl: bare in nestjsx; id, userId and the largest page in postgrest', () => {
+  test('scanUrl: id, userId and the largest page', () => {
     const where = {
       id: '21',
       userId: 7,
       email: 'a@b.c',
       expiresAt: new Date(),
     };
-    expect(scanUrl(nestjsx, 'sessions', where)).toBe(`${BASE}/sessions`);
-    expect(scanUrl(postgrest, 'sessions', where)).toBe(
+    expect(scanUrl(config, 'sessions', where)).toBe(
       `${BASE}/sessions?id=eq.21&userId=eq.7&limit=100`
     );
-    expect(scanUrl(postgrest, 'sessions')).toBe(`${BASE}/sessions?limit=100`);
+    expect(scanUrl(config, 'sessions')).toBe(`${BASE}/sessions?limit=100`);
   });
 
   describe('candidatesUrl: one page of the rows the where matcher reads', () => {
@@ -622,34 +406,25 @@ describe('listUrl', () => {
       'expiresAt||$lte||2026-11-12T12:00:00.000Z',
     ];
 
-    test('nestjsx: the request 2.0.23 sends', () => {
-      expect(candidatesUrl(nestjsx, 'sessions', narrowing, 100, 2)).toBe(
-        `${BASE}/sessions?filter=userId%7C%7C%24eq%7C%7C21&filter=providerId%7C%7C%24in%7C%7Cgoogle%2Cgit(hub)&filter=expiresAt%7C%7C%24lte%7C%7C2026-11-12T12%3A00%3A00.000Z&limit=100&page=2&sort=id,ASC`
-      );
-      expect(candidatesUrl(nestjsx, 'users', [], 100, 1)).toBe(
-        `${BASE}/users?limit=100&page=1&sort=id,ASC`
-      );
-    });
-
-    test('postgrest: equality, in, date bounds, offset and order by id', () => {
-      expect(candidatesUrl(postgrest, 'sessions', narrowing, 100, 2)).toBe(
+    test('equality, in, date bounds, offset and order by id', () => {
+      expect(candidatesUrl(config, 'sessions', narrowing, 100, 2)).toBe(
         `${BASE}/sessions?userId=eq.21&limit=100&offset=100&providerId=in.(google%2Cgit(hub))&expiresAt=lte.2026-11-12T12%3A00%3A00.000Z&order=id.asc`
       );
-      expect(candidatesUrl(postgrest, 'users', [], 100, 1)).toBe(
+      expect(candidatesUrl(config, 'users', [], 100, 1)).toBe(
         `${BASE}/users?limit=100&order=id.asc`
       );
     });
 
-    test('postgrest: an id the service would read as another number is quoted', () => {
-      expect(candidatesUrl(postgrest, 'users', ['id||$eq||0042'], 100, 1)).toBe(
+    test('an id the service would read as another number is quoted', () => {
+      expect(candidatesUrl(config, 'users', ['id||$eq||0042'], 100, 1)).toBe(
         `${BASE}/users?and=(id.eq.%220042%22)&limit=100&order=id.asc`
       );
     });
 
-    test('postgrest: an in list holding a double quote is not sent', () => {
+    test('an in list holding a double quote is not sent', () => {
       expect(
         candidatesUrl(
-          postgrest,
+          config,
           'accounts',
           ['providerId||$in||google,my"idp', 'userId||$eq||21'],
           100,
@@ -657,12 +432,17 @@ describe('listUrl', () => {
         )
       ).toBe(`${BASE}/accounts?userId=eq.21&limit=100&order=id.asc`);
     });
+
+    test('the internal || form is never sent', () => {
+      expect(candidatesUrl(config, 'sessions', narrowing, 100, 1)).not.toMatch(
+        /\|\||%7C%7C/
+      );
+    });
   });
 });
 
 describe('guardQuery: the condition sent with a PATCH by id', () => {
-  const nestjsx = { baseUrl: BASE };
-  const postgrest = { baseUrl: BASE, queryDialect: 'postgrest' as const };
+  const config = { baseUrl: BASE };
   const where = (
     field: string,
     value: unknown,
@@ -671,11 +451,7 @@ describe('guardQuery: the condition sent with a PATCH by id', () => {
   ) => normalizeWhere([{ field, value, operator, connector }]);
 
   test('refresh token rotation: revoked is still null', () => {
-    const conditions = where('revoked', null);
-    expect(guardQuery(postgrest, conditions)).toBe('revoked=is.null');
-    expect(guardQuery(nestjsx, conditions)).toBe(
-      `filter=${encodeURIComponent('revoked||$isnull')}`
-    );
+    expect(guardQuery(config, where('revoked', null))).toBe('revoked=is.null');
   });
 
   test('a number, a boolean and a plain string are equalities', () => {
@@ -684,70 +460,33 @@ describe('guardQuery: the condition sent with a PATCH by id', () => {
       ...where('disabled', false),
       ...where('clientId', 'hQ7mXw2Lr9TnB5vYc8ZsJ4aGfP6dKe3u'),
     ];
-    expect(guardQuery(postgrest, conditions)).toBe(
+    expect(guardQuery(config, conditions)).toBe(
       'count=eq.2&disabled=eq.false&clientId=eq.hQ7mXw2Lr9TnB5vYc8ZsJ4aGfP6dKe3u'
-    );
-    expect(guardQuery(nestjsx, conditions)).toBe(
-      [
-        'count||$eq||2',
-        'disabled||$eq||false',
-        'clientId||$eq||hQ7mXw2Lr9TnB5vYc8ZsJ4aGfP6dKe3u',
-      ]
-        .map(f => `filter=${encodeURIComponent(f)}`)
-        .join('&')
     );
   });
 
-  test('postgrest quotes a string the service would read as a number', () => {
-    expect(guardQuery(postgrest, where('accountId', GOOGLE_SUB))).toBe(
+  test('a string the service would read as a number is quoted', () => {
+    expect(guardQuery(config, where('accountId', GOOGLE_SUB))).toBe(
       `and=(accountId.eq.%22${GOOGLE_SUB}%22)`
     );
   });
 
+  test('a string with a comma is sent encoded', () => {
+    expect(guardQuery(config, where('jwks', '{"keys":[1,2]}'))).toBe(
+      `jwks=eq.${encodeURIComponent('{"keys":[1,2]}')}`
+    );
+  });
+
   test('no conditions is an empty query: the id alone decides', () => {
-    expect(guardQuery(postgrest, [])).toBe('');
+    expect(guardQuery(config, [])).toBe('');
   });
 
   test.each([
-    ['a comparison other than equality', postgrest, where('count', 5, 'lt')],
-    [
-      'a condition joined with OR',
-      postgrest,
-      where('revoked', null, 'eq', 'OR'),
-    ],
-    ['a date', postgrest, where('lockedUntil', new Date(0))],
-    ['an empty string', postgrest, where('jwks', '')],
-    [
-      'nestjsx: a string its parser reads as a number',
-      nestjsx,
-      where('accountId', GOOGLE_SUB),
-    ],
-    [
-      'nestjsx: a string with a comma',
-      nestjsx,
-      where('jwks', '{"keys":[1,2]}'),
-    ],
-  ])('%s cannot be sent', (_name, config, conditions) => {
+    ['a comparison other than equality', where('count', 5, 'lt')],
+    ['a condition joined with OR', where('revoked', null, 'eq', 'OR')],
+    ['a date', where('lockedUntil', new Date(0))],
+    ['an empty string', where('jwks', '')],
+  ])('%s cannot be sent', (_name, conditions) => {
     expect(guardQuery(config, conditions)).toBeUndefined();
-  });
-});
-
-describe('queryDialect validation', () => {
-  test.each(['nestjsx', 'postgrest', undefined])('accepts %p', queryDialect => {
-    const result = ConfigValidator.validateConfig({
-      baseUrl: BASE,
-      apiKey: KEY,
-      ...(queryDialect && { queryDialect }),
-    } as any);
-    expect(result.errors.filter(e => e.field === 'queryDialect')).toEqual([]);
-  });
-
-  test('refuses another value', () => {
-    const result = ConfigValidator.validateConfig({
-      baseUrl: BASE,
-      apiKey: KEY,
-      queryDialect: 'odata',
-    } as any);
-    expect(result.errors.map(e => e.field)).toContain('queryDialect');
   });
 });

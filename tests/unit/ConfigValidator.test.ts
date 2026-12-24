@@ -1022,6 +1022,7 @@ describe('ConfigValidator', () => {
         method: 'HEAD',
         headers: {
           'User-Agent': 'Apso-Adapter-HealthCheck/1.0',
+          'X-Crud-Dialect': 'postgrest',
           'X-API-Key': 'test-api-key',
         },
         signal: expect.any(AbortSignal),
@@ -1219,6 +1220,52 @@ describe('ConfigValidator', () => {
       expect(result2.valid).toBe(false);
       // Results should be different objects (invalid configs not cached)
       expect(result2).not.toBe(result1);
+    });
+  });
+
+  describe('removed queryDialect option', () => {
+    const base = { baseUrl: 'https://api.example.com' };
+
+    it.each(['nestjsx', 'postgrest', 'odata', undefined])(
+      'refuses queryDialect %p with an INVALID_VALUE error',
+      queryDialect => {
+        const result = ConfigValidator.validateConfig({
+          ...base,
+          queryDialect,
+        } as any);
+        expect(result.valid).toBe(false);
+        expect(result.errors).toContainEqual(
+          expect.objectContaining({
+            field: 'queryDialect',
+            code: ConfigErrorCode.INVALID_VALUE,
+            message:
+              'queryDialect was removed in 3.0.0: the adapter sends PostgREST queries only. Remove the option.',
+          })
+        );
+      }
+    );
+
+    it('refuses queryDialect: undefined after the same config without the key was cached', () => {
+      expect(ConfigValidator.validateConfig(base).valid).toBe(true);
+      const result = ConfigValidator.validateConfig({
+        ...base,
+        queryDialect: undefined,
+      } as any);
+      expect(result.errors.map(e => e.field)).toContain('queryDialect');
+    });
+
+    it('validateAndThrow throws the error', () => {
+      expect(() =>
+        ConfigValidator.validateAndThrow({
+          ...base,
+          queryDialect: 'nestjsx',
+        } as any)
+      ).toThrow(/queryDialect was removed in 3\.0\.0/);
+    });
+
+    it('accepts a config without the key', () => {
+      const result = ConfigValidator.validateConfig(base);
+      expect(result.errors.filter(e => e.field === 'queryDialect')).toEqual([]);
     });
   });
 });

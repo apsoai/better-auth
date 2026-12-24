@@ -243,7 +243,6 @@ export class SessionOperations {
 
       // Use server-side filtering to find session by token
       // This is much more efficient than paginating through all sessions
-      // Note: Apso API uses 'token' field and 'eq' operator (not '$eq')
       const url = listUrl(this.config, this.apiPath, {
         filters: [{ field: 'token', op: 'eq', value: sessionToken }],
         limit: 1,
@@ -258,9 +257,11 @@ export class SessionOperations {
         response
       ) as ApsoSession[];
 
-      // Get first matching session
+      // Require an exact token match before the mapper reads the row.
       const matchingSession =
-        normalizedResults.length > 0 ? normalizedResults[0] : null;
+        normalizedResults.find(
+          row => (row as { token?: unknown })?.token === sessionToken
+        ) ?? null;
 
       if (!matchingSession) {
         this.logOperation(

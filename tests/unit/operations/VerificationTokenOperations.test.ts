@@ -68,16 +68,16 @@ describe('VerificationTokenOperations - server-side filtering', () => {
     expect(mockHttpClient.get).toHaveBeenCalledTimes(1);
     const calledUrl = mockHttpClient.get.mock.calls[0][0] as string;
     // The regression: the URL must scope the query server-side to this identifier.
-    expect(calledUrl).toContain('filter=identifier||eq||state-token-abc');
+    expect(calledUrl).toContain('identifier=eq.state-token-abc');
     // Guard against the old behaviour: a bare /verifications with no query string.
-    expect(calledUrl).toMatch(/\?filter=/);
+    expect(calledUrl).toMatch(/\?identifier=eq\./);
   });
 
   it('url-encodes identifiers that contain special characters', async () => {
     await ops.findVerificationTokensByIdentifier('user+tag@example.com');
 
     const calledUrl = mockHttpClient.get.mock.calls[0][0] as string;
-    expect(calledUrl).toContain('filter=identifier||eq||');
+    expect(calledUrl).toContain('identifier=eq.');
     // '+' and '@' must be encoded so the filter is transmitted intact.
     expect(calledUrl).not.toContain('user+tag@example.com');
   });

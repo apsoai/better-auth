@@ -684,13 +684,11 @@ describe('server-side narrowing', () => {
     const gets = api.requests.filter(r => r.method === 'GET');
     expect(gets).toHaveLength(1);
     const params = new URL(gets[0]!.url).searchParams;
-    expect(params.getAll('filter')).toEqual([
-      'userId||$eq||77',
-      'providerId||$eq||credential',
-    ]);
+    expect(params.get('userId')).toBe('eq.77');
+    expect(params.get('providerId')).toBe('eq.credential');
     expect(params.get('limit')).toBe('100');
-    expect(params.get('page')).toBe('1');
-    expect(params.get('sort')).toBe('id,ASC');
+    expect(params.has('offset')).toBe(false);
+    expect(params.get('order')).toBe('id.asc');
   });
 
   test('sends no filter when any condition is joined with OR', async () => {
@@ -705,6 +703,11 @@ describe('server-side narrowing', () => {
     expect(new Set(rows.map((a: any) => a.userId))).toEqual(
       new Set(['77', '78'])
     );
-    expect(api.requests.every(r => !r.url.includes('filter='))).toBe(true);
+    for (const request of api.requests) {
+      const keys = [...new URL(request.url).searchParams.keys()];
+      expect(
+        keys.filter(k => !['limit', 'offset', 'order'].includes(k))
+      ).toEqual([]);
+    }
   });
 });

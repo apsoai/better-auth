@@ -46,6 +46,7 @@ async function api(method: string, path: string, body?: unknown): Promise<any> {
       headers: {
         Authorization: `Bearer ${API_KEY}`,
         'Content-Type': 'application/json',
+        'X-Crud-Dialect': 'postgrest',
       },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
@@ -58,17 +59,25 @@ async function api(method: string, path: string, body?: unknown): Promise<any> {
     return text ? JSON.parse(text) : undefined;
   }
 }
-const filter = (field: string, op: string, value: string | number) =>
-  `filter=${encodeURIComponent(`${field}||${op}||${value}`)}`;
-async function list(resource: string, query: string): Promise<any[]> {
+async function list(
+  resource: string,
+  filter: Record<string, string>,
+  owns: (row: any) => boolean
+): Promise<any[]> {
   const rows: any[] = [];
-  for (let page = 1; ; page++) {
-    const res = await api(
-      'GET',
-      `/${resource}?${query}&limit=${API_PAGE_CAP}&page=${page}`
-    );
-    rows.push(...res.data);
-    if (page >= (res.pageCount ?? 1)) return rows;
+  for (let offset = 0; ; offset += API_PAGE_CAP) {
+    const query = new URLSearchParams({
+      ...filter,
+      limit: String(API_PAGE_CAP),
+      offset: String(offset),
+      order: 'id.asc',
+    });
+    const page = await api('GET', `/${resource}?${query}`);
+    if (!Array.isArray(page) || !page.every(owns)) {
+      throw new Error(`Invalid fixture page for ${resource}`);
+    }
+    rows.push(...page);
+    if (page.length < API_PAGE_CAP) return rows;
   }
 }
 async function each<T>(items: T[], fn: (t: T) => Promise<unknown>) {
@@ -77,34 +86,37 @@ async function each<T>(items: T[], fn: (t: T) => Promise<unknown>) {
 
 /** Deletes every row this run created; returns what is still left. */
 async function cleanup(): Promise<string[]> {
-  const users = await list('users', filter('email', '$cont', `it-${runId}+`));
+  const emailPrefix = `it-${runId}+`;
+  const verificationPrefix = `it-${runId}-`;
+  const fixtureUsers = () =>
+    list('users', { email: `ilike.${emailPrefix}*` }, u =>
+      u?.email?.toLowerCase().startsWith(emailPrefix)
+    );
+  const fixtureVerifications = () =>
+    list('verifications', { identifier: `like.${verificationPrefix}*` }, v =>
+      v?.identifier?.startsWith(verificationPrefix)
+    );
+  const userRows = (resource: string, id: string) =>
+    list(resource, { userId: `eq.${id}` }, r => String(r?.userId) === id);
+
+  const users = await fixtureUsers();
   for (const u of users) {
     for (const resource of ['sessions', 'accounts']) {
-      const rows = await list(resource, filter('userId', '$eq', u.id));
+      const rows = await userRows(resource, String(u.id));
       await each(rows, r => api('DELETE', `/${resource}/${r.id}`));
     }
     await api('DELETE', `/users/${u.id}`);
   }
-  const verifications = await list(
-    'verifications',
-    filter('identifier', '$starts', `it-${runId}-`)
-  );
+  const verifications = await fixtureVerifications();
   await each(verifications, v => api('DELETE', `/verifications/${v.id}`));
 
   const leftover = [
-    ...(await list('users', filter('email', '$cont', `it-${runId}+`))).map(
-      u => `user ${u.id}`
-    ),
-    ...(
-      await list(
-        'verifications',
-        filter('identifier', '$starts', `it-${runId}-`)
-      )
-    ).map(v => `verification ${v.id}`),
+    ...(await fixtureUsers()).map(u => `user ${u.id}`),
+    ...(await fixtureVerifications()).map(v => `verification ${v.id}`),
   ];
   for (const u of users) {
     for (const resource of ['sessions', 'accounts']) {
-      const rows = await list(resource, filter('userId', '$eq', u.id));
+      const rows = await userRows(resource, String(u.id));
       leftover.push(...rows.map(r => `${resource} ${r.id}`));
     }
   }

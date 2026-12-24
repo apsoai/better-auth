@@ -186,17 +186,22 @@ export class ConfigValidator {
     options: { useCache?: boolean; disableHealthCheck?: boolean } = {}
   ): ConfigValidationResult {
     const { useCache = true } = options;
+    const errors: ConfigValidationError[] = [];
+    const warnings: ConfigValidationWarning[] = [];
+
+    // Check removed options before the cache: the cache key comes from
+    // JSON.stringify, which drops a key whose value is undefined, so a cached
+    // success could hide a removed key.
+    this.validateRemovedOptions(config, errors);
 
     // Check cache first if enabled
-    if (useCache) {
+    if (useCache && errors.length === 0) {
       const cacheKey = validationCache.generateKey(config);
       const cached = validationCache.get(cacheKey);
       if (cached) {
         return cached;
       }
     }
-    const errors: ConfigValidationError[] = [];
-    const warnings: ConfigValidationWarning[] = [];
 
     // Create a copy for normalization
     const normalizedConfig = this.deepClone(config) as ApsoAdapterConfig;
@@ -669,20 +674,22 @@ export class ConfigValidator {
         }),
       });
     }
+  }
 
-    if (
-      config.queryDialect !== undefined &&
-      config.queryDialect !== 'nestjsx' &&
-      config.queryDialect !== 'postgrest'
-    ) {
+  /**
+   * Refuse an option that an earlier major version read. The key is checked
+   * with `in`, so `queryDialect: undefined` is refused too.
+   */
+  private static validateRemovedOptions(
+    config: Partial<ApsoAdapterConfig>,
+    errors: ConfigValidationError[]
+  ): void {
+    if (config && typeof config === 'object' && 'queryDialect' in config) {
       errors.push({
         field: 'queryDialect',
-        message: "queryDialect must be 'nestjsx' or 'postgrest'",
+        message:
+          'queryDialect was removed in 3.0.0: the adapter sends PostgREST queries only. Remove the option.',
         code: ConfigErrorCode.INVALID_VALUE,
-        details: this.sanitizeErrorDetails({
-          suggestion:
-            "Leave it unset for the Apso platform server; set 'postgrest' for a generated service that accepts the PostgREST query syntax only",
-        }),
       });
     }
   }

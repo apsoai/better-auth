@@ -309,9 +309,12 @@ export class VerificationTokenOperations {
         response
       ) as ApsoVerificationToken[];
 
-      // Get first matching token
+      // Require an exact identifier match before the mapper reads the row.
+      // A server that ignores the filter can return another user's token.
       const matchingToken =
-        normalizedResults.length > 0 ? normalizedResults[0] : null;
+        normalizedResults.find(
+          row => (row as { identifier?: unknown })?.identifier === token
+        ) ?? null;
 
       if (!matchingToken) {
         this.logOperation(
@@ -431,7 +434,6 @@ export class VerificationTokenOperations {
           { field: 'identifier', op: 'eq', value: normalizedIdentifier },
         ],
         limit: options.limit || 100,
-        rawSeparators: true,
       });
 
       // Execute request
