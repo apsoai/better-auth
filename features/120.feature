@@ -12,13 +12,14 @@ Feature: Session expiry dates in the sign-out tests
     And I update the session by the id that the find returned, with an expiresAt 7 days after the run date
     Then the adapter sends 1 write to "sessions"
     And the write path ends with "/sessions/4812"
+    And the serialized write body contains the updated expiresAt as an ISO-8601 timestamp
     And the stored row 4812 has the expiresAt that the update sent
 
   @api @critical @negative
   Scenario: [120.2] Refuse a session update whose expiresAt is in the past
     Given the sessions table holds session 4812 with token "Zp3kQ9vXw2Lr7TnB5mYc8HsJ4aGfP6dQ"
     When I update session 4812 with an expiresAt 1 day before the run date
-    Then the update fails with "Session update validation failed"
+    Then the update fails with an AdapterError whose message is "Session update validation failed"
     And the adapter sends 0 writes to "sessions"
 
   @api @regression @edge-case
@@ -29,8 +30,10 @@ Feature: Session expiry dates in the sign-out tests
     And I update the session by the id that the find returned, with an expiresAt 7 days after the clock
     Then the adapter sends 1 write to "sessions"
     And the write path ends with "/sessions/4812"
+    And the serialized write body contains "2030-06-08T00:00:00.000Z" as an ISO-8601 timestamp
+    And the real system clock is restored after the test completes
 
   @api @regression @positive
-  Scenario: [120.4] Pass the full unit suite
-    When I run "npm run test:unit"
-    Then the command exits with code 0
+  Scenario: [120.4] Pass the full unit suite across two consecutive runs
+    When I run "npm run test:unit" twice in succession
+    Then both runs exit with code 0
